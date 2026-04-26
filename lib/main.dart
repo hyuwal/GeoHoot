@@ -6,6 +6,9 @@ import 'package:camera/camera.dart';
 import 'package:intl/intl.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 List<CameraDescription> cameras = [];
 
@@ -16,6 +19,9 @@ Future<void> main() async {
   } on CameraException catch (e) {
     debugPrint('Error: ${e.code}\nError Message: ${e.description}');
   }
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const MyApp());
 }
 
@@ -59,17 +65,47 @@ class _CameraScreenState extends State<CameraScreen> {
   Future<void> _initializeApp() async {
     await _initCurrentCamera();
     await _determinePosition();
+    await _firebaseMessagingBackgroundHandler();
+  }
+
+  FirebaseMessaging messaging = FirebaseMessaging.instance;
+
+  Future<void> _firebaseMessagingBackgroundHandler() async {
+    NotificationSettings settings = await messaging.requestPermission(
+      alert: true,
+      announcement: false,
+      badge: true,
+      carPlay: false,
+      criticalAlert: false,
+      provisional: false,
+      sound: true,
+    );
+
+    print('User granted permission: ${settings.authorizationStatus}');
+
+
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+      print('Got a message whilst in the foreground!');
+      print('Message data: ${message.data}');
+      print('Device Token: ${await messaging.getToken()}');
+
+      if (message.notification != null) {
+        print('Message also contained a notification: ${message.notification}');
+      }
+    });
+
+
   }
 
   Future<void> _initCurrentCamera() async {
     if (cameras.isEmpty) return;
-    
+
     if (controller != null) {
       await controller!.dispose();
     }
 
     controller = CameraController(
-      cameras[_selectedCameraIndex], 
+      cameras[_selectedCameraIndex],
       ResolutionPreset.high,
       enableAudio: false,
     );
@@ -127,7 +163,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
     try {
       final image = await controller!.takePicture();
-      
+
       final photoData = {
         'imagePath': image.path,
         'position': currentPosition,
@@ -214,16 +250,16 @@ class _CameraScreenState extends State<CameraScreen> {
                         clipBehavior: Clip.antiAlias,
                         child: controller != null && controller!.value.isInitialized
                             ? FittedBox(
-                                fit: BoxFit.cover,
-                                child: SizedBox(
-                                  width: controller!.value.previewSize!.height,
-                                  height: controller!.value.previewSize!.width,
-                                  child: CameraPreview(controller!),
-                                ),
-                              )
+                          fit: BoxFit.cover,
+                          child: SizedBox(
+                            width: controller!.value.previewSize!.height,
+                            height: controller!.value.previewSize!.width,
+                            child: CameraPreview(controller!),
+                          ),
+                        )
                             : const Center(
-                                child: CircularProgressIndicator(color: Colors.black),
-                              ),
+                          child: CircularProgressIndicator(color: Colors.black),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 15),
@@ -261,19 +297,19 @@ class _CameraScreenState extends State<CameraScreen> {
                             child: Center(
                               child: lastCapturedFile != null
                                   ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(2),
-                                      child: kIsWeb
-                                          ? Image.network(lastCapturedFile!.path, fit: BoxFit.cover)
-                                          : Image.file(File(lastCapturedFile!.path), fit: BoxFit.cover),
-                                    )
+                                borderRadius: BorderRadius.circular(2),
+                                child: kIsWeb
+                                    ? Image.network(lastCapturedFile!.path, fit: BoxFit.cover)
+                                    : Image.file(File(lastCapturedFile!.path), fit: BoxFit.cover),
+                              )
                                   : const Text(
-                                      "Photo",
-                                      style: TextStyle(
-                                        color: Colors.black,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                                "Photo",
+                                style: TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -340,48 +376,48 @@ class _GalleryScreenState extends State<GalleryScreen> {
       body: widget.photos.isEmpty
           ? const Center(child: Text("No photos captured yet."))
           : GridView.builder(
-              padding: const EdgeInsets.all(10),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-              itemCount: widget.photos.length,
-              itemBuilder: (context, index) {
-                final photo = widget.photos[index];
-                return GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => DetailScreen(
-                          imagePath: photo['imagePath'],
-                          position: photo['position'],
-                          onDelete: () {
-                            widget.onDelete(photo['imagePath']);
-                            setState(() {});
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                  onDoubleTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => FullScreenImage(imagePath: photo['imagePath']),
-                      ),
-                    );
-                  },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: kIsWeb
-                        ? Image.network(photo['imagePath'], fit: BoxFit.cover)
-                        : Image.file(File(photo['imagePath']), fit: BoxFit.cover),
+        padding: const EdgeInsets.all(10),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+        ),
+        itemCount: widget.photos.length,
+        itemBuilder: (context, index) {
+          final photo = widget.photos[index];
+          return GestureDetector(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => DetailScreen(
+                    imagePath: photo['imagePath'],
+                    position: photo['position'],
+                    onDelete: () {
+                      widget.onDelete(photo['imagePath']);
+                      setState(() {});
+                    },
                   ),
-                );
-              },
+                ),
+              );
+            },
+            onDoubleTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => FullScreenImage(imagePath: photo['imagePath']),
+                ),
+              );
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: kIsWeb
+                  ? Image.network(photo['imagePath'], fit: BoxFit.cover)
+                  : Image.file(File(photo['imagePath']), fit: BoxFit.cover),
             ),
+          );
+        },
+      ),
     );
   }
 }
@@ -548,24 +584,24 @@ class _DetailScreenState extends State<DetailScreen> {
                       ),
                       child: _currentPosition != null
                           ? GoogleMap(
-                              initialCameraPosition: CameraPosition(
-                                target: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
-                                zoom: 16,
-                              ),
-                              markers: {
-                                Marker(
-                                  markerId: const MarkerId('photoLocation'),
-                                  position: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
-                                  infoWindow: InfoWindow(title: _address),
-                                ),
-                              },
-                              liteModeEnabled: false, 
-                              myLocationButtonEnabled: true,
-                              zoomControlsEnabled: true,
-                            )
+                        initialCameraPosition: CameraPosition(
+                          target: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+                          zoom: 16,
+                        ),
+                        markers: {
+                          Marker(
+                            markerId: const MarkerId('photoLocation'),
+                            position: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+                            infoWindow: InfoWindow(title: _address),
+                          ),
+                        },
+                        liteModeEnabled: false,
+                        myLocationButtonEnabled: true,
+                        zoomControlsEnabled: true,
+                      )
                           : const Center(
-                              child: CircularProgressIndicator(color: Colors.blue),
-                            ),
+                        child: CircularProgressIndicator(color: Colors.blue),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     _buildAdjustRow("Memories Location", _address),
